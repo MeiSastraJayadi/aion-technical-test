@@ -1,9 +1,10 @@
 FactoryBot.define do
   factory :content_item do
-    content_generation_request { nil }
-    title { "MyString" }
-    content_type { "MyString" }
-    body { "MyText" }
-    learning_objectives { "" }
+    association :content_generation_request
+
+    title { "Generated Content" }
+    content_type { content_generation_request.content_type }
+    body { "Generated educational content..." }
+    learning_objectives { [ "Understand the basics" ] }
   end
 end

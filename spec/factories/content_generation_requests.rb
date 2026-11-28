@@ -1,10 +1,7 @@
 FactoryBot.define do
   factory :content_generation_request do
-    title { "MyString" }
-    description { "MyText" }
-    content_type { "MyString" }
-    status { "MyString" }
-    deduplication_key { "MyString" }
-    error_message { "MyText" }
+    sequence(:title) { |n| "Content Title #{n}" }
+    sequence(:description) { |n| "Content Description #{n}" }
+    content_type { "lesson" }
   end
 end
