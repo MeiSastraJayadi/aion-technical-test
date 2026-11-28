@@ -1,24 +1,293 @@
-# README
+# Content Generation API
 
-This README would normally document whatever steps are necessary to get the
-application up and running.
+Rails 8.1 API-only application for creating content generation requests and producing educational content items in the background.
 
-Things you may want to cover:
+## Requirements
 
-* Ruby version
+- Ruby 3.4.13
+- Rails 8.1.4.1
+- SQLite 3
 
-* System dependencies
+## Setup
 
-* Configuration
+```bash
+bundle install
+bin/rails db:prepare
+bin/rails server
+```
 
-* Database creation
+The API listens on `http://localhost:3000`.
 
-* Database initialization
+Development uses the Active Job async adapter, so jobs run inside the Rails process. No separate worker is required.
 
-* How to run the test suite
+## Tests
 
-* Services (job queues, cache servers, search engines, etc.)
+```bash
+bin/rails db:test:prepare
+bundle exec rspec
+```
 
-* Deployment instructions
+Additional checks:
 
-* ...
+```bash
+bin/rubocop
+bin/brakeman --no-pager
+bin/rails zeitwerk:check
+```
+
+GitHub Actions runs Brakeman, bundler-audit, RuboCop, and RSpec.
+
+## API
+
+### Create a request
+
+```http
+POST /api/v1/generation-requests
+Content-Type: application/json
+```
+
+```json
+{
+  "title": "Introduction to Ruby",
+  "description": "Basic Ruby for beginners",
+  "content_type": "lesson"
+}
+```
+
+Fields:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `title` | string | yes | Maximum 200 characters |
+| `description` | string | yes | Maximum 5000 characters |
+| `content_type` | string | yes | `lesson`, `article`, `quiz`, `exercise`, `summary` |
+
+The endpoint accepts a flat JSON object. `content_type` is case-insensitive and stored in lowercase.
+
+Response `202 Accepted`:
+
+```json
+{
+  "data": {
+    "id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+    "status": "pending",
+    "title": "Introduction to Ruby",
+    "content_type": "lesson",
+    "error_message": null,
+    "content_item": null,
+    "status_url": "/api/v1/generation-requests/0f8fad5b-d9cb-469f-a165-70867728950e"
+  }
+}
+```
+
+The response includes a `Location` header. Generation runs asynchronously, so poll the status endpoint until the request reaches `completed` or `failed`.
+
+### Get request status
+
+```http
+GET /api/v1/generation-requests/:id
+```
+
+Completed response:
+
+```json
+{
+  "data": {
+    "id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+    "status": "completed",
+    "title": "Introduction to Ruby",
+    "content_type": "lesson",
+    "error_message": null,
+    "content_item": {
+      "id": "f4b1c6a2-3d5e-4f7a-8b9c-1d2e3f4a5b6c",
+      "title": "Introduction to Ruby",
+      "content_type": "lesson",
+      "body": "Generated educational content...",
+      "learning_objectives": [
+        "Understand the basics of Ruby",
+        "Apply the concepts in practice"
+      ]
+    },
+    "status_url": "/api/v1/generation-requests/0f8fad5b-d9cb-469f-a165-70867728950e"
+  }
+}
+```
+
+Failed response:
+
+```json
+{
+  "data": {
+    "id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+    "status": "failed",
+    "title": "Introduction to Ruby",
+    "content_type": "lesson",
+    "error_message": "Body can't be blank, Learning objectives must be a non-empty array of strings",
+    "content_item": null,
+    "status_url": "/api/v1/generation-requests/0f8fad5b-d9cb-469f-a165-70867728950e"
+  }
+}
+```
+
+Status values:
+
+| Status | Meaning |
+| --- | --- |
+| `pending` | Request accepted, job not started |
+| `processing` | Job is running |
+| `completed` | Content item saved |
+| `failed` | Generation failed, `error_message` is set |
+
+### Error responses
+
+Invalid input, `422 Unprocessable Content`:
+
+```json
+{
+  "error": {
+    "code": "validation_error",
+    "message": "Validation failed",
+    "details": {
+      "content_type": ["is not included in the list"]
+    }
+  }
+}
+```
+
+Duplicate active request, `409 Conflict`:
+
+```json
+{
+  "error": {
+    "code": "duplicate_request",
+    "message": "A content generation request with the same input already exists",
+    "request_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+    "status_url": "/api/v1/generation-requests/0f8fad5b-d9cb-469f-a165-70867728950e"
+  }
+}
+```
+
+Unknown request, `404 Not Found`:
+
+```json
+{
+  "error": {
+    "code": "not_found",
+    "message": "Resource not found"
+  }
+}
+```
+
+## Background processing
+
+`ContentGenerationJob` runs the generation service and records the result on the request.
+
+```text
+pending -> processing -> completed
+                      -> failed
+```
+
+Invalid generated content marks the request as failed and is not saved.
+
+Provider errors are retried with polynomial backoff. The job stops after 3 attempts and marks the request as failed.
+
+Adapter configuration:
+
+| Environment | Adapter |
+| --- | --- |
+| Development | `:async` |
+| Test | `:test` |
+| Production | Solid Queue |
+
+In production, start a worker with `bin/jobs` or run the Solid Queue supervisor inside Puma with `SOLID_QUEUE_IN_PUMA=1`.
+
+## Duplicate prevention
+
+Each request stores a SHA256 fingerprint of the normalized `title`, `description`, and `content_type`.
+
+A partial unique index enforces uniqueness for requests in `pending`, `processing`, or `completed` state. A duplicate active request returns `409`.
+
+Requests that failed can be submitted again.
+
+The database index handles concurrent submissions.
+
+## Mock provider
+
+`ContentGeneration::MockProvider` is used for local development and tests.
+
+A title starting with `[invalid]` returns malformed content and causes a failed request.
+
+A title starting with `[fail]` raises a provider error and triggers job retries.
+
+To integrate a real AI service, replace `MockProvider` with a client that responds to `generate(request)` and returns a hash with string keys: `title`, `content_type`, `body`, and `learning_objectives`.
+
+## Architecture
+
+```text
+app/models/content_generation_request.rb
+app/models/content_item.rb
+app/services/content_generation/generator.rb
+app/services/content_generation/mock_provider.rb
+app/jobs/content_generation_job.rb
+app/controllers/api/v1/content_generation_requests_controller.rb
+app/serializers/content_generation_request_serializer.rb
+```
+
+Request flow:
+
+```text
+POST /api/v1/generation-requests
+  -> ContentGenerationRequest record
+  -> ContentGenerationJob
+  -> ContentGeneration::Generator
+  -> ContentGeneration::MockProvider
+  -> ContentItem
+
+GET /api/v1/generation-requests/:id
+  -> ContentGenerationRequestSerializer
+  -> JSON response
+```
+
+## Design decisions and assumptions
+
+- The API is asynchronous. `POST` returns `202` and clients poll the status endpoint. Generation failures can be retried without blocking the request.
+- Requests and content items use UUID strings as primary keys. The SQLite adapter does not provide a native UUID type, so IDs are generated in Ruby and stored as `string(36)`.
+- A request has at most one content item, enforced by a unique index.
+- Generated content is validated before it is saved. If the output is invalid, the request is marked failed and no content item is created.
+- Duplicate detection is based on normalized input. This blocks repeated active submissions with the same title, description, and content type.
+- Failed requests can be retried by submitting the same input again.
+- Authentication, authorization, rate limiting, and CORS are out of scope.
+- Generation is mocked. No external AI service is called.
+- SQLite is used for development and test. Production remains configured for Solid Queue.
+
+## Manual check
+
+Start the server:
+
+```bash
+bin/rails server
+```
+
+Create a request:
+
+```bash
+curl -i -X POST http://localhost:3000/api/v1/generation-requests \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Introduction to Ruby","description":"Basic Ruby for beginners","content_type":"lesson"}'
+```
+
+Read the `id` from the response and fetch the status:
+
+```bash
+curl http://localhost:3000/api/v1/generation-requests/<id>
+```
+
+Trigger a validation failure in the generated content:
+
+```bash
+curl -X POST http://localhost:3000/api/v1/generation-requests \
+  -H "Content-Type: application/json" \
+  -d '{"title":"[invalid] Broken","description":"Demo failure","content_type":"lesson"}'
+```
+
+To test duplicate prevention, send the same request twice. The second request returns `409` while the first request is pending, processing, or completed.
