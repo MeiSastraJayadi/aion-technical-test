@@ -26,9 +26,6 @@ module ContentGeneration
 
     private
 
-
-    private
-
     attr_reader :request, :provider
 
     def generate_raw_payload

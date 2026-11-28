@@ -1,6 +1,6 @@
 module ContentGeneration
   class MockProvider
-    FAILURE_PREFIX = "[failed]"
+    FAILURE_PREFIX = "[fail]"
     INVALID_PREFIX = "[invalid]"
 
     def generate(request)
