@@ -2,7 +2,7 @@
 
 Rails 8.1 API-only application for creating content generation requests and producing educational content items in the background.
 
-The content generation module is delivered as a standalone Rails API because the assessment did not provide an existing application. The module covers request validation, mocked generation, persistence, status tracking, duplicate prevention, and tests.
+The content generation module is implemented as a self-contained Rails API so it can be run and reviewed independently. It covers request validation, mocked generation, persistence, status tracking, duplicate prevention, and tests..
 
 ## Requirements
 
