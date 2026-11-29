@@ -72,4 +72,9 @@ RSpec.configure do |config|
 
   config.include FactoryBot::Syntax::Methods
   config.include ActiveJob::TestHelper
+
+  config.before(:each, type: :request) do
+    ActionController::Base.cache_store.clear
+    Api::V1::ContentGenerationRequestsController.cache_store.clear
+  end
 end

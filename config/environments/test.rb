@@ -52,4 +52,7 @@ Rails.application.configure do
   config.action_controller.raise_on_missing_callback_actions = true
 
   config.active_job.queue_adapter = :test
+
+  # Rate limiting needs a stateful cache store. General caching stays disabled.
+  config.action_controller.cache_store = :memory_store
 end

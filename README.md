@@ -277,8 +277,25 @@ The migrations can run on PostgreSQL after adding the `pg` gem and updating `con
 - The API has no list, update, or delete endpoints because the assessment only requires create and status.
 - `learning_objectives` must contain at least one non-empty string. There is no maximum count.
 - IDs are UUID v4 strings generated in the application.
-- Authentication, authorization, rate limiting, CORS, and multi-tenancy are out of scope.
+- Authentication, authorization, CORS, and multi-tenancy are out of scope.
 - The assessment does not require a specific database. SQLite is used for local development and test.
+
+## Rate limiting
+
+`POST /api/v1/generation-requests` is limited to 10 requests per minute per IP address.
+
+Requests over the limit return `429 Too Many Requests` with a `Retry-After` header:
+
+```json
+{
+  "error": {
+    "code": "rate_limited",
+    "message": "Too many requests. Try again later."
+  }
+}
+```
+Status polling through GET /api/v1/generation-requests/:id is not rate limited.
+The limit is keyed by request.remote_ip. If the application runs behind a proxy, configure trusted proxies so the client IP is used.
 
 ## Manual check
 
