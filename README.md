@@ -2,6 +2,8 @@
 
 Rails 8.1 API-only application for creating content generation requests and producing educational content items in the background.
 
+The content generation module is delivered as a standalone Rails API because the assessment did not provide an existing application. The module covers request validation, mocked generation, persistence, status tracking, duplicate prevention, and tests.
+
 ## Requirements
 
 - Ruby 3.4.13
@@ -248,17 +250,35 @@ GET /api/v1/generation-requests/:id
   -> JSON response
 ```
 
-## Design decisions and assumptions
+## Database
+
+SQLite is used for development and test so the project runs without extra services. The schema uses string UUID primary keys, `json` for learning objectives, and indexes that PostgreSQL also supports.
+
+The migrations can run on PostgreSQL after adding the `pg` gem and updating `config/database.yml`. No application code uses SQLite-specific SQL.
+
+
+## Design decisions
 
 - The API is asynchronous. `POST` returns `202` and clients poll the status endpoint. Generation failures can be retried without blocking the request.
 - Requests and content items use UUID strings as primary keys. The SQLite adapter does not provide a native UUID type, so IDs are generated in Ruby and stored as `string(36)`.
 - A request has at most one content item, enforced by a unique index.
 - Generated content is validated before it is saved. If the output is invalid, the request is marked failed and no content item is created.
 - Duplicate detection is based on normalized input. This blocks repeated active submissions with the same title, description, and content type.
-- Failed requests can be retried by submitting the same input again.
-- Authentication, authorization, rate limiting, and CORS are out of scope.
-- Generation is mocked. No external AI service is called.
-- SQLite is used for development and test. Production remains configured for Solid Queue.
+- Failed requests can be retried by submitting the same input again. There is no separate retry endpoint.
+- SQLite is used for development and test to keep setup self-contained. The schema is portable to PostgreSQL.
+
+## Assumptions
+
+- No existing application was provided, so the content generation module is delivered as a standalone Rails API.
+- The supported content types are `lesson`, `article`, `quiz`, `exercise`, and `summary`. The list can be extended in `ContentGenerationRequest::SUPPORTED_CONTENT_TYPES`.
+- A duplicate is defined by the same normalized title, description, and content type while the existing request is pending, processing, or completed.
+- Generation is mocked. `ContentGeneration::MockProvider` is a placeholder for a real AI client.
+- The `[invalid]` and `[fail]` title prefixes are test triggers and are not part of the public API contract.
+- The API has no list, update, or delete endpoints because the assessment only requires create and status.
+- `learning_objectives` must contain at least one non-empty string. There is no maximum count.
+- IDs are UUID v4 strings generated in the application.
+- Authentication, authorization, rate limiting, CORS, and multi-tenancy are out of scope.
+- The assessment does not require a specific database. SQLite is used for local development and test.
 
 ## Manual check
 
