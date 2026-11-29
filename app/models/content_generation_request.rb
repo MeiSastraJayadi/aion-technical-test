@@ -24,6 +24,7 @@ class ContentGenerationRequest < ApplicationRecord
 
   scope :not_failed, -> { where.not(status: :failed) }
 
+  # Normalize input so casing and whitespace do not create different fingerprints.
   def self.deduplication_key_for(title:, description:, content_type:)
     normalized = [
       title.to_s.strip.downcase,

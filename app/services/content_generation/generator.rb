@@ -11,11 +11,13 @@ module ContentGeneration
 
       fail Error, "Cannot generate content for a failed request" if request.failed?
 
+      # Mark the request in flight before the provider call so status polling is accurate.
       request.processing! unless request.processing?
 
       content_item = build_content_item(generate_raw_payload)
       validate_content_item!(content_item)
 
+      # Save the item and complete the request atomically.
       ContentGenerationRequest.transaction do
         content_item.save!
         request.completed!

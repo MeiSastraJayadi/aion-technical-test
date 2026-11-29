@@ -12,6 +12,7 @@ class CreateContentGenerationRequests < ActiveRecord::Migration[8.1]
     end
 
     add_index :content_generation_requests, :status
+    # Only active and completed requests block duplicates. Failed requests can be retried.
     add_index :content_generation_requests, :deduplication_key,
               unique: true,
               where: "status IN ('pending', 'processing', 'completed')"

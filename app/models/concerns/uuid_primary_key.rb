@@ -6,6 +6,7 @@ module UuidPrimaryKey
   end
 
   private
+  # Generate IDs in Ruby because SQLite has no native UUID type.
   def assign_uuid_primary_key
     self.id ||= SecureRandom.uuid
   end

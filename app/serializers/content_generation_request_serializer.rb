@@ -33,6 +33,7 @@ class ContentGenerationRequestSerializer
     }
   end
 
+  # Use a path so the serializer does not require a request host.
   def status_url
     Rails.application.routes.url_helpers
          .api_v1_content_generation_request_path(@request)

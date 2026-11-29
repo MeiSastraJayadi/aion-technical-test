@@ -1,5 +1,6 @@
 module ContentGeneration
   class MockProvider
+    # Test-only triggers for failure scenarios. These prefixes are not part of the public API.
     FAILURE_PREFIX = "[fail]"
     INVALID_PREFIX = "[invalid]"
 

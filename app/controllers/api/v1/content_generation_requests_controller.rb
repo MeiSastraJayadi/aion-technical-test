@@ -9,6 +9,7 @@ module Api
                status: :accepted,
                location: api_v1_content_generation_request_url(request)
       rescue ActiveRecord::RecordNotUnique
+        # The partial unique index rejects active duplicates. Return 409 with the existing request.
         render_duplicate
       end
 

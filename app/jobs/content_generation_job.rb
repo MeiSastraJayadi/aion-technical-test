@@ -1,6 +1,7 @@
 class ContentGenerationJob < ApplicationJob
   queue_as :default
 
+  # After retries are exhausted, record the failure on the request.
   retry_on ContentGeneration::ProviderError,
         wait: :polynomially_longer,
         attempts: 3 do |job, error|
